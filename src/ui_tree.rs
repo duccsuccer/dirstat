@@ -38,7 +38,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState) {
     let expanded = &state.expanded;
     let row_h = row_height(ui);
     let widths = COLUMNS.map(|(_, w)| w);
-    let shown = columns_that_fit(ui.available_width(), &widths, FOLDER_MIN_W);
+    let shown = columns_that_fit(ui.available_width(), &widths, 0, FOLDER_MIN_W);
     let dark = ui.visuals().dark_mode;
     let mut click = None;
     let mut menu = None;
@@ -191,12 +191,12 @@ pub(crate) fn row_height(ui: &mut egui::Ui) -> f32 {
     ui.text_style_height(&TextStyle::Body) + 10.0
 }
 
-/// How many leading columns fit in `available` points: column 0 (the flex one) always, then each further column
-/// while the fixed widths so far plus `flex_min` still fit.
-pub(crate) fn columns_that_fit(available: f32, widths: &[f32], flex_min: f32) -> usize {
-    let mut fixed = 0.0;
-    let mut shown = 1;
-    for &w in &widths[1..] {
+/// How many leading columns fit in `available` points: those up to and including `flex` always, then each further
+/// column while the fixed widths so far plus `flex_min` still fit.
+pub(crate) fn columns_that_fit(available: f32, widths: &[f32], flex: usize, flex_min: f32) -> usize {
+    let mut fixed: f32 = widths[..flex].iter().sum();
+    let mut shown = flex + 1;
+    for &w in &widths[flex + 1..] {
         if fixed + w + flex_min > available {
             break;
         }
@@ -382,10 +382,10 @@ mod tests {
     fn columns_drop_from_the_right_as_the_pane_narrows() {
         let widths = COLUMNS.map(|(_, w)| w);
         // Default window 1400 wide, and 1100 wide, with the 420 point file-type pane and 8 point margins.
-        assert_eq!(columns_that_fit(1400.0 - 420.0 - 16.0, &widths, FOLDER_MIN_W), 7);
-        assert_eq!(columns_that_fit(1100.0 - 420.0 - 16.0, &widths, FOLDER_MIN_W), 6, "Folders is the first to go");
-        assert_eq!(columns_that_fit(300.0, &widths, FOLDER_MIN_W), 2);
-        assert_eq!(columns_that_fit(150.0, &widths, FOLDER_MIN_W), 1, "the folder column is always there");
+        assert_eq!(columns_that_fit(1400.0 - 420.0 - 16.0, &widths, 0, FOLDER_MIN_W), 7);
+        assert_eq!(columns_that_fit(1100.0 - 420.0 - 16.0, &widths, 0, FOLDER_MIN_W), 6, "Folders is the first to go");
+        assert_eq!(columns_that_fit(300.0, &widths, 0, FOLDER_MIN_W), 2);
+        assert_eq!(columns_that_fit(150.0, &widths, 0, FOLDER_MIN_W), 1, "the folder column is always there");
     }
 
     #[test]

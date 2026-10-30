@@ -27,38 +27,39 @@ const fn hex(v: u32) -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
+// Built from Alabaster Grey #d8e2dc, Powder Petal #ffe5d9, Pastel Pink #ffcad4, Cherry Blossom #f4acb7 and Dusty Mauve #9d8189.
 const LIGHT: Palette = Palette {
-    bg: hex(0xfffaf7),
-    text: hex(0x4a3f44),
-    muted: hex(0xa8929a),
-    header: hex(0xb9a3a8),
-    rule: hex(0xf4e7e2),
-    separator: hex(0xe3cfc8),
-    header_bg: hex(0xf9f0eb),
-    accent: hex(0xff8fa6),
-    accent_hover: hex(0xff7692),
-    on_accent: hex(0xffffff),
-    selected: hex(0xffe9ee),
-    error: hex(0xc8283c),
-    swatches: [hex(0xff8fa6), hex(0x9fd0ec), hex(0xb5dfa8), hex(0xfbd685), hex(0xcbb4ee), hex(0xffb89c), hex(0xbcd2e0)],
-    neutral: hex(0xe8d9d4),
+    bg: hex(0xfff7f3),
+    text: hex(0x4a3d42),
+    muted: hex(0x9d8189),
+    header: hex(0x9d8189),
+    rule: hex(0xf8e8e1),
+    separator: hex(0xd8e2dc),
+    header_bg: hex(0xffe5d9),
+    accent: hex(0xf4acb7),
+    accent_hover: hex(0xee9dab),
+    on_accent: hex(0x4a3d42),
+    selected: hex(0xffcad4),
+    error: hex(0xc0394f),
+    swatches: [hex(0xf4acb7), hex(0x9d8189), hex(0xd8e2dc), hex(0xffcad4), hex(0xc9a9b1), hex(0xffd6c4), hex(0xa9bdb2)],
+    neutral: hex(0xefe6e2),
 };
 
 const DARK: Palette = Palette {
-    bg: hex(0x1d1619),
-    text: hex(0xefe3e7),
-    muted: hex(0x9d868f),
-    header: hex(0x8f7882),
-    rule: hex(0x2c2226),
-    separator: hex(0x3a2c33),
-    header_bg: hex(0x251c21),
-    accent: hex(0xff8fa6),
-    accent_hover: hex(0xffa6b8),
-    on_accent: hex(0x3f1220),
-    selected: hex(0x3a2530),
-    error: hex(0xff7a8a),
-    swatches: [hex(0xff8fa6), hex(0x7fb9dc), hex(0x9fcf92), hex(0xe9c370), hex(0xb79fdf), hex(0xf0a488), hex(0x6d8799)],
-    neutral: hex(0x7d6a72),
+    bg: hex(0x221b1e),
+    text: hex(0xffe5d9),
+    muted: hex(0x9d8189),
+    header: hex(0x8a7178),
+    rule: hex(0x2e2529),
+    separator: hex(0x43383c),
+    header_bg: hex(0x2a2226),
+    accent: hex(0xf4acb7),
+    accent_hover: hex(0xffcad4),
+    on_accent: hex(0x3a2a2f),
+    selected: hex(0x4b3a41),
+    error: hex(0xff8a9a),
+    swatches: [hex(0xf4acb7), hex(0x9d8189), hex(0xb4c4ba), hex(0xffcad4), hex(0xc9a9b1), hex(0xf5c9b6), hex(0x7e9488)],
+    neutral: hex(0x3b3035),
 };
 
 pub fn palette(dark: bool) -> &'static Palette {
@@ -96,6 +97,7 @@ fn visuals(dark: bool) -> Visuals {
     v.faint_bg_color = p.bg;
     v.extreme_bg_color = p.rule;
     v.selection.bg_fill = p.accent;
+    v.selection.stroke.color = p.on_accent;
     v.error_fg_color = p.error;
     v.window_stroke = Stroke::new(1.0, p.rule);
     v.window_corner_radius = CornerRadius::ZERO;
@@ -126,8 +128,8 @@ mod tests {
     fn palette_follows_the_theme() {
         assert_ne!(palette(true).bg, palette(false).bg);
         assert_eq!(palette(true).accent, palette(false).accent, "the accent pink is shared");
-        assert_eq!(palette(false).bg, Color32::from_rgb(0xff, 0xfa, 0xf7));
-        assert_eq!(palette(true).bg, Color32::from_rgb(0x1d, 0x16, 0x19));
+        assert_eq!(palette(false).bg, Color32::from_rgb(0xff, 0xf7, 0xf3));
+        assert_eq!(palette(true).bg, Color32::from_rgb(0x22, 0x1b, 0x1e));
     }
 
     #[test]

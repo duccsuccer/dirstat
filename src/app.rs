@@ -42,6 +42,11 @@ pub struct AppState {
     pub type_names: HashMap<String, String>,
     /// The system theme and window focus at the last frame; the Windows app mode is read again when either changes.
     pub theme_key: Option<(Option<egui::Theme>, bool)>,
+    /// The drives as "[C:] Local Disk", read at startup.
+    /// shortcut: a drive plugged in later is not listed, re-read when the dropdown opens if that matters.
+    pub drives: Vec<(char, String)>,
+    /// What the Scan button scans: C: (or the first drive) at startup, then whatever the Select dropdown picked.
+    pub choice: Option<ScanTarget>,
 }
 
 impl Default for AppState {
@@ -53,6 +58,7 @@ impl Default for AppState {
 impl AppState {
     pub fn new() -> Self {
         let (_, rx) = channel();
+        let drives: Vec<(char, String)> = logical_drives().into_iter().map(|letter| (letter, drive_label(letter, &shell_display_name(letter)))).collect();
         AppState {
             tree: None,
             selected: None,
@@ -74,6 +80,8 @@ impl AppState {
             scan_secs: None,
             type_names: HashMap::new(),
             theme_key: None,
+            choice: drives.iter().find(|&&(letter, _)| letter == 'C').or(drives.first()).map(|&(letter, _)| ScanTarget::Volume(letter)),
+            drives,
         }
     }
 
@@ -265,7 +273,11 @@ impl eframe::App for AppState {
             .frame(panel_frame(ui, egui::Margin::symmetric(8, 0)))
             .resizable(true)
             .default_size(treemap_height)
-            .show(ui, |ui| ui_treemap::show(ui, self))
+            // Filled, because a panel keeps the size of its content: a short placeholder would shrink it for good.
+            .show(ui, |ui| {
+                ui.set_min_height(ui.available_height());
+                ui_treemap::show(ui, self)
+            })
             .response
             .rect;
         ui.painter().hline(treemap.x_range(), treemap.top() + 0.5, line);
@@ -274,7 +286,10 @@ impl eframe::App for AppState {
             .resizable(true)
             .default_size(ui_legend::WIDTH)
             .min_size(ui_legend::MIN_WIDTH)
-            .show(ui, |ui| ui_legend::show(ui, self))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui_legend::show(ui, self)
+            })
             .response
             .rect;
         ui.painter().vline(legend.left() + 0.5, legend.y_range(), line);
@@ -344,34 +359,34 @@ fn accent_button(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response
 
 fn top_bar(ui: &mut egui::Ui, state: &mut AppState) {
     let pal = palette(ui.visuals().dark_mode);
-    let drive_id = egui::Id::unique("drive_choice");
-    let mut choice: Option<char> = ui.data(|d| d.get_temp(drive_id)).flatten();
-    // Left: the buttons, with the status and progress line under them as wide as the buttons.
+    // Left: the Select dropdown and the buttons, with the status and progress line under them as wide as they are.
     // Right: the selection and the volume's space, behind a divider.
     let split = ui.horizontal_top(|ui| {
         let left = ui
             .vertical(|ui| {
                 let buttons = ui.horizontal(|ui| {
-                    let scan = choice.map_or("Scan".to_string(), |letter| format!("Scan {letter}:"));
-                    if accent_button(ui, &scan, choice.is_some()).clicked() {
-                        if let Some(letter) = choice {
-                            state.begin_scan(ScanTarget::Volume(letter), ui.ctx());
-                        }
-                    }
-                    ui.scope(|ui| {
-                        ui.visuals_mut().widgets.inactive.fg_stroke.color = pal.muted;
-                        ui.menu_button("Change drive", |ui| {
-                            for letter in logical_drives() {
-                                if ui.button(format!("{letter}:")).clicked() {
-                                    choice = Some(letter);
-                                    ui.close();
-                                }
+                    ui.colored_label(pal.muted, "Select:");
+                    let selected = match &state.choice {
+                        Some(ScanTarget::Volume(letter)) => state.drives.iter().find(|(l, _)| l == letter).map_or(format!("[{letter}:]"), |(_, label)| label.clone()),
+                        Some(ScanTarget::Folder(path)) => path.display().to_string(),
+                        None => String::new(),
+                    };
+                    egui::ComboBox::from_id_salt("select").width(200.0).selected_text(selected).show_ui(ui, |ui| {
+                        for (letter, label) in &state.drives {
+                            let on = matches!(state.choice, Some(ScanTarget::Volume(l)) if l == *letter);
+                            if ui.selectable_label(on, label).clicked() {
+                                state.choice = Some(ScanTarget::Volume(*letter));
                             }
-                        });
+                        }
+                        if ui.selectable_label(matches!(state.choice, Some(ScanTarget::Folder(_))), "<Select Folder...>").clicked() {
+                            if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                                state.choice = Some(ScanTarget::Folder(path));
+                            }
+                        }
                     });
-                    if link(ui, "Browse folder", true).clicked() {
-                        if let Some(path) = rfd::FileDialog::new().pick_folder() {
-                            state.begin_scan(ScanTarget::Folder(path), ui.ctx());
+                    if accent_button(ui, "Scan", state.choice.is_some()).clicked() {
+                        if let Some(target) = state.choice.clone() {
+                            state.begin_scan(target, ui.ctx());
                         }
                     }
                     if link(ui, "Rescan", state.target.is_some()).clicked() {
@@ -399,7 +414,6 @@ fn top_bar(ui: &mut egui::Ui, state: &mut AppState) {
         left.right() + 12.0
     });
     ui.painter().vline(split.inner, split.response.rect.y_range(), egui::Stroke::new(1.0, pal.separator));
-    ui.data_mut(|d| d.insert_temp(drive_id, choice));
 }
 
 /// The selection path and the volume's total, used and free space: muted labels with their values.
@@ -578,6 +592,28 @@ fn skipped_label(state: &AppState) -> Option<String> {
 
 fn progress_label((files, bytes): (u64, u64)) -> String {
     format!("Scanning: {files} files, {}", ui_tree::format_size(bytes))
+}
+
+/// What Explorer calls the drive, e.g. "Local Disk (C:)"; empty when the shell has no answer.
+fn shell_display_name(letter: char) -> String {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
+    use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_DISPLAYNAME};
+    let mut info = SHFILEINFOW::default();
+    let found = unsafe {
+        SHGetFileInfoW(&HSTRING::from(format!(r"{letter}:\")), FILE_FLAGS_AND_ATTRIBUTES(0), Some(&mut info), size_of::<SHFILEINFOW>() as u32, SHGFI_DISPLAYNAME)
+    };
+    if found == 0 {
+        return String::new();
+    }
+    let len = info.szDisplayName.iter().position(|&c| c == 0).unwrap_or(info.szDisplayName.len());
+    String::from_utf16_lossy(&info.szDisplayName[..len])
+}
+
+/// "[C:] Local Disk" from the shell's "Local Disk (C:)"; just "[C:]" when the shell gave no name.
+fn drive_label(letter: char, display: &str) -> String {
+    let name = display.strip_suffix(&format!(" ({letter}:)")).unwrap_or(display).trim();
+    if name.is_empty() { format!("[{letter}:]") } else { format!("[{letter}:] {name}") }
 }
 
 /// Drive letters the system reports as present (GetLogicalDriveStringsW lists only existing drives).
@@ -937,6 +973,13 @@ mod tests {
         assert_eq!(selection_status(tree, tree.root), "Selected Files: 2    Total Size: 17 B    Allocated: 17 B");
         assert_eq!(selection_status(tree, a), "Selected Files: 1    Total Size: 10 B    Allocated: 10 B");
         assert_eq!(selection_status(tree, f), "Selected Files: 1    Total Size: 10 B    Allocated: 10 B");
+    }
+
+    #[test]
+    fn drive_label_puts_the_letter_first() {
+        assert_eq!(drive_label('C', "Local Disk (C:)"), "[C:] Local Disk");
+        assert_eq!(drive_label('E', "gaems (E:)"), "[E:] gaems");
+        assert_eq!(drive_label('F', ""), "[F:]");
     }
 
     #[test]

@@ -1818,6 +1818,19 @@ mod tests {
     }
 
     #[test]
+    fn app_starts_idle_with_no_auto_scan_and_manifest_requires_admin() {
+        let state = AppState::new();
+        assert!(state.loaded.is_none());
+        assert!(state.active.is_none());
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let manifest = std::fs::read_to_string(root.join("dirstat.manifest")).unwrap();
+        assert!(manifest.contains("requireAdministrator"));
+        let cargo = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+        assert!(cargo.contains("test = false"), "bin test must stay disabled so `cargo test` runs unelevated");
+    }
+
+    #[test]
     fn stale_events_after_rescan_are_ignored() {
         let mut state = AppState::new();
         let first = state.start_detached(ScanTarget::Volume('C'), None);

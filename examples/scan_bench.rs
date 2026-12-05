@@ -51,7 +51,7 @@ fn main() -> ExitCode {
     println!("target:        {}", target_text(&target));
     println!("elapsed:       {elapsed:.2} s");
     println!("files:         {}", file_count(&tree));
-    println!("size on disk:  {}", format_size(tree.nodes[tree.root.0 as usize].size));
+    println!("size on disk:  {}", format_size(tree.dir(tree.root()).size));
     ExitCode::SUCCESS
 }
 
@@ -83,5 +83,5 @@ fn mode_line(mode: ScanMode, forced: bool) -> String {
 }
 
 fn file_count(tree: &Tree) -> usize {
-    tree.nodes.iter().filter(|node| !node.is_dir).count()
+    tree.nodes().iter().filter(|node| !node.is_dir()).count()
 }

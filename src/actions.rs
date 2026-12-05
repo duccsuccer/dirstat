@@ -14,8 +14,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SH
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     DefSubclassProc, IContextMenu, IContextMenu2, IContextMenu3, IShellFolder, RemoveWindowSubclass, SHBindToParent,
-    SHParseDisplayName, SetWindowSubclass, CMF_EXPLORE, CMF_EXTENDEDVERBS, CMF_NORMAL, CMIC_MASK_CONTROL_DOWN,
-    CMIC_MASK_SHIFT_DOWN, CMINVOKECOMMANDINFO,
+    SHFileOperationW, SHParseDisplayName, SetWindowSubclass, ShellExecuteExW, ShellExecuteW, CMF_EXPLORE,
+    CMF_EXTENDEDVERBS, CMF_NORMAL, CMIC_MASK_CONTROL_DOWN, CMIC_MASK_SHIFT_DOWN, CMINVOKECOMMANDINFO,
+    FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FO_DELETE, SEE_MASK_INVOKEIDLIST, SHELLEXECUTEINFOW, SHFILEOPSTRUCTW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, GetMenuItemCount, TrackPopupMenuEx, HMENU, MF_ENABLED, MF_GRAYED,
@@ -192,6 +193,84 @@ pub fn explore(path: &Path, select: bool) -> std::io::Result<()> {
 pub fn command_prompt(dir: &Path) -> std::io::Result<()> {
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
     Command::new(system_dir(true).join("cmd.exe")).current_dir(dir).creation_flags(CREATE_NEW_CONSOLE).spawn().map(drop)
+}
+
+/// Opens `path` with its default Windows application (like pressing Enter on a file in Explorer).
+pub fn open_item(hwnd: HWND, path: &Path) -> Result<(), String> {
+    let file = HSTRING::from(path);
+    let res = unsafe { ShellExecuteW(Some(hwnd), w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    // ShellExecuteW returns a value > 32 on success.
+    if (res.0 as isize) > 32 {
+        Ok(())
+    } else {
+        Err(format!("{}: cannot open (code {})", path.display(), res.0 as isize))
+    }
+}
+
+/// Opens the native Windows Properties dialog for `path` (Alt+Enter in Explorer).
+pub fn show_properties(hwnd: HWND, path: &Path) -> Result<(), String> {
+    let file = HSTRING::from(path);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_INVOKEIDLIST,
+        hwnd,
+        lpVerb: w!("properties"),
+        lpFile: PCWSTR(file.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    unsafe { ShellExecuteExW(&mut info) }.map_err(|e| format!("{}: {}", path.display(), e.message()))
+}
+
+/// Renames `old_path` to `new_name` in the same parent directory. Rejects empty names or path separators.
+pub fn rename_item(old_path: &Path, new_name: &str) -> Result<(), String> {
+    let trimmed = new_name.trim();
+    if trimmed.is_empty() || trimmed.contains(['\\', '/', '\0']) || trimmed == "." || trimmed == ".." {
+        return Err(format!("invalid name: \"{new_name}\""));
+    }
+    let Some(parent) = old_path.parent() else {
+        return Err(format!("cannot rename root path {}", old_path.display()));
+    };
+    let new_path = parent.join(trimmed);
+    std::fs::rename(old_path, &new_path).map_err(|e| format!("{}: {e}", old_path.display()))
+}
+
+/// Deletes one or more `paths` in a single Windows Shell operation (`SHFileOperationW`), sending them to the
+/// Recycle Bin when `permanent` is false or deleting permanently when `permanent` is true.
+pub fn delete_paths(hwnd: HWND, paths: &[&Path], permanent: bool) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    if paths.is_empty() || paths.iter().any(|p| p.as_os_str().is_empty()) {
+        return Err("cannot delete empty path".into());
+    }
+    // `SHFILEOPSTRUCTW::pFrom` is a list of NUL-terminated UTF-16 paths ending with an extra NUL.
+    let mut wide: Vec<u16> = Vec::new();
+    for path in paths {
+        wide.extend(path.as_os_str().encode_wide());
+        wide.push(0);
+    }
+    wide.push(0);
+    let mut flags = FOF_NOCONFIRMATION;
+    if !permanent {
+        flags |= FOF_ALLOWUNDO;
+    }
+    let mut op = SHFILEOPSTRUCTW {
+        hwnd,
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR(wide.as_ptr()),
+        fFlags: flags.0 as u16,
+        ..Default::default()
+    };
+    let code = unsafe { SHFileOperationW(&mut op) };
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(format!("delete failed (error {code})"))
+    }
+}
+
+/// Deletes a single `path` via [`delete_paths`].
+pub fn delete_path(hwnd: HWND, path: &Path, permanent: bool) -> Result<(), String> {
+    delete_paths(hwnd, &[path], permanent)
 }
 
 /// The Windows directory, or the system directory (System32) when `system` is set, as the system reports it.
@@ -389,5 +468,29 @@ mod tests {
         assert!(context_menu(HWND::default(), &file).is_ok());
         assert!(context_menu(HWND::default(), &dir.path().join("missing.txt")).is_err());
         assert!(file.exists());
+    }
+
+    #[test]
+    fn delete_path_permanently_removes_file_and_rejects_empty_path() {
+        assert!(delete_path(HWND::default(), Path::new(""), true).is_err());
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("to_delete.txt");
+        std::fs::write(&file, b"bye").unwrap();
+        assert!(file.exists());
+        delete_path(HWND::default(), &file, true).unwrap();
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn rename_item_renames_file_and_rejects_separators() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("old.txt");
+        std::fs::write(&file, b"hi").unwrap();
+        assert!(rename_item(&file, "").is_err());
+        assert!(rename_item(&file, r"a\b").is_err());
+        assert!(rename_item(&file, "..").is_err());
+        rename_item(&file, "new.rs").unwrap();
+        assert!(!file.exists());
+        assert!(dir.path().join("new.rs").exists());
     }
 }

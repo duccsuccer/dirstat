@@ -2,17 +2,19 @@
 //! Scans the folder with the walk and with the MFT and prints every file whose (size on disk, logical size)
 //! differs, then both totals. Without elevation it prints the walk's sizes for every file.
 
-use dirstat::model::{NodeId, Tree};
+use dirstat::model::Tree;
 use dirstat::scan::{mft, walk};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
 fn files(t: &Tree) -> BTreeMap<String, (u64, u64)> {
-    (0..t.nodes.len() as u32)
-        .map(NodeId)
-        .filter(|&id| !t.nodes[id.0 as usize].is_dir)
-        .map(|id| (t.path(id).to_lowercase(), (t.nodes[id.0 as usize].size, t.nodes[id.0 as usize].logical)))
+    t.ids()
+        .filter(|&id| !t.node(id).is_dir())
+        .map(|id| {
+            let n = t.node(id);
+            (t.path(id).to_lowercase(), (n.size, n.logical))
+        })
         .collect()
 }
 

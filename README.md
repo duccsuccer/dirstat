@@ -6,19 +6,49 @@ The scan is the point of the project. On an NTFS drive it reads the Master File 
 
 ## Build and run
 
-```
-cargo build --release
-```
+dirstat is not distributed as a prebuilt executable; build it from source.
+
+1. Install Rust with [rustup](https://rustup.rs) (the default `x86_64-pc-windows-msvc` toolchain). Its installer offers the Visual Studio C++ Build Tools if they are missing; install them, as the MSVC linker is required.
+2. Clone and build:
+
+   ```
+   git clone https://github.com/duccsuccer/dirstat.git
+   cd dirstat
+   cargo build --release
+   ```
+
+3. Run `target\release\dirstat.exe`, or `cargo run --release`.
 
 The executable asks for administrator rights when it starts (its manifest requires them). The MFT scan needs them; the app does not relaunch itself.
 
+### Signing (optional)
+
+An unsigned build runs, but Windows shows its UAC prompt with "Unknown publisher". To sign your build with a self-signed certificate (this marks the file as yours; Windows still does not trust it, so the prompt keeps that wording unless you also trust the certificate):
+
+1. Install the Windows SDK's signing tools (`signtool.exe`), for example from the Visual Studio Installer ("Windows 11 SDK").
+2. Create a code-signing certificate in your user store, once, in PowerShell, and note its thumbprint:
+
+   ```
+   New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=dirstat" -CertStoreLocation Cert:\CurrentUser\My -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(3)
+   ```
+
+3. Sign after every release build, as a rebuild replaces the signed file:
+
+   ```
+   & "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe" sign /sha1 <thumbprint> /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 target\release\dirstat.exe
+   ```
+
+   Adjust the SDK version folder to the one installed. `Get-AuthenticodeSignature target\release\dirstat.exe` shows the signature; a self-signed one reports an untrusted root, which is expected.
+
+For a signature other PCs trust, use a certificate from a commercial certificate authority or Azure Trusted Signing with the same `signtool` command.
+
 ## The window
 
-Minimal, with square corners and one pink accent. Light and dark follow the Windows app mode (Settings > Personalization > Colors, "Choose your app mode"): the window is read at startup, and again when the window regains focus or the system theme changes, so a switch shows after you return to dirstat. The shell menu follows the same setting. The panes are separated by 1px lines in the theme's separator colour; the status line is a thin bar at the bottom.
+Minimal, with square corners and one pink accent. Colours come from five pastels: Alabaster Grey #d8e2dc (separators), Powder Petal #ffe5d9 (header rows), Pastel Pink #ffcad4 (selection), Cherry Blossom #f4acb7 (accent) and Dusty Mauve #9d8189 (secondary text); the treemap swatches start from the same five. Light and dark follow the Windows app mode (Settings > Personalization > Colors, "Choose your app mode"): the window is read at startup, and again when the window regains focus or the system theme changes, so a switch shows after you return to dirstat. The shell menu follows the same setting. The panes are separated by 1px lines in the theme's separator colour; the status line is a thin bar at the bottom.
 
-- Top bar: a filled Scan button that names the chosen drive (pick one with Change drive), then the text links Browse folder and Rescan. Below them, the scan status (live file and byte counters while scanning, then how long the scan took and which scanner ran) and a thin progress line as wide as the buttons (measured against the drive's used space for a whole-drive scan, animated for a folder). On the right of a vertical divider, muted labels with their values: Selection path, Total space, Space used and Space free, the last two with their share of the total.
+- Top bar: a Select dropdown listing each drive as "[C:] Local Disk" (the name Explorer gives it) and, last, <Select Folder...>; it starts on C:. The filled Scan button scans what it shows, and the text link Rescan repeats the last scan. Below them, the scan status (live file and byte counters while scanning, then how long the scan took and which scanner ran) and a thin progress line as wide as the buttons (measured against the drive's used space for a whole-drive scan, animated for a folder). On the right of a vertical divider, muted labels with their values: Selection path, Total space, Space used and Space free, the last two with their share of the total.
 - Folder tree (left): Folder, Share (a thin bar of the item's share of its parent), Size (logical), Allocated (size on disk) and Files, then Items and Folders when the pane is wide enough. A narrow pane drops the columns at the right first; the Folder column keeps at least 200 points. Folders have a chevron (down when open, right when closed); click it to expand or collapse. Rows are ordered by Allocated; the columns cannot be re-sorted. There is no Modified column: the scan does not read timestamps.
-- File types (right, 420 points wide by default, at least 240; drag its left edge to resize): one row per extension with its treemap colour, the extension, the name Windows gives the type, its size on disk, its percentage of the total and its file count. A pane narrower than its columns scrolls sideways.
+- File types (right, 420 points wide by default, at least 240; drag its left edge to resize): one row per extension with its treemap colour, the extension, the name Windows gives the type, its size on disk, its percentage of the total and its file count. A narrower pane drops columns from the right (Files first), keeping the extension and type.
 - Treemap (bottom, about 38% of the height between the top bar and the status line; drag its top edge to resize): a thin strip above it names the folder it shows, which is the scan root until you zoom in; one flat block per file, laid out on whole screen pixels with a 2px gap between neighbours. Large folders get a strip at the top with their name and size (cut short with "…" when it does not fit). Items under 2 pixels wide or high are not drawn: their area shows as the grey background of their folder, and clicking there selects that folder. The selection is outlined in the text colour. A status line below gives the selection's file count, Size and Allocated (of the shown folder when the selection lies outside it). Zooming resets on a rescan.
 - Right-click an item in the tree or the treemap for its menu. dirstat's own items come first: Explore Folder (Explorer opens the item's folder, or the file's folder with the file selected), Command Prompt Here (a new console window in that folder), Copy Path, Export to .CSV file... (the item and everything below it, one row per folder and file, as UTF-8 with a byte order mark), Copy file and size info to clipboard (one tab-separated line), and Zoom in Treemap / Zoom out Treemap (the treemap shows the item's folder, or steps back to the parent; the tree selection stays). Below a separator come Explorer's own items (Open, Cut, Copy, Delete, Send to, Properties and so on); hold Shift while right-clicking for the extended menu (for example "Copy as path"). The scan root gets only dirstat's items. The menu follows the Windows app theme (Settings > Personalization > Colors, "Choose your app mode"): dark when apps are dark, light otherwise, read again each time it opens. Dark menus use an undocumented uxtheme call (Windows 10 1903 and later); where it is missing the menu stays light. Ctrl+C copies the selected item's path.
 

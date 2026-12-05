@@ -1,23 +1,42 @@
-//! Colours and widget look for the two app modes, following the Windows "Choose your app mode" setting.
+//! Obsidian Studio colours and widget styling for dark and light app modes,
+//! following the Windows "Choose your app mode" setting.
 
 use eframe::egui::{self, Color32, CornerRadius, Stroke, Theme, Visuals};
 
 /// The colours of one app mode. Extension swatches are picked by rank, so colours stay with their extension.
 pub struct Palette {
     pub bg: Color32,
+    /// Top command bar, status bar, and pane chrome.
+    pub chrome: Color32,
+    /// Interactive buttons, dropdowns, and cards.
+    pub surface: Color32,
+    /// Text inputs (search / filter).
+    pub input: Color32,
     pub text: Color32,
     pub muted: Color32,
     pub header: Color32,
     pub rule: Color32,
-    /// Borders between panes, and under table headers.
+    /// Borders between panes, buttons, and under table headers.
     pub separator: Color32,
-    /// Table header rows, a shade off the pane background.
+    /// Table header rows.
     pub header_bg: Color32,
     pub accent: Color32,
+    /// Share bar and capacity bar fill.
+    pub bar: Color32,
+    /// Share bar and capacity bar track.
+    pub bar_track: Color32,
     pub accent_hover: Color32,
     pub on_accent: Color32,
+    pub hover: Color32,
     pub selected: Color32,
     pub error: Color32,
+    /// Telemetry badge (e.g. "MFT · 0.38s").
+    pub badge_bg: Color32,
+    pub badge_fg: Color32,
+    /// Treemap canvas, folder container fill, and folder border.
+    pub tm_bg: Color32,
+    pub tm_folder: Color32,
+    pub tm_folder_border: Color32,
     /// Extension colours for the first seven ranks; later ranks and unknown items share `neutral`.
     pub swatches: [Color32; 7],
     pub neutral: Color32,
@@ -27,39 +46,60 @@ const fn hex(v: u32) -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
-// Built from Alabaster Grey #d8e2dc, Powder Petal #ffe5d9, Pastel Pink #ffcad4, Cherry Blossom #f4acb7 and Dusty Mauve #9d8189.
 const LIGHT: Palette = Palette {
-    bg: hex(0xfff7f3),
-    text: hex(0x4a3d42),
-    muted: hex(0x9d8189),
-    header: hex(0x9d8189),
-    rule: hex(0xf8e8e1),
-    separator: hex(0xd8e2dc),
-    header_bg: hex(0xffe5d9),
-    accent: hex(0xf4acb7),
-    accent_hover: hex(0xee9dab),
-    on_accent: hex(0x4a3d42),
-    selected: hex(0xffcad4),
-    error: hex(0xc0394f),
-    swatches: [hex(0xf4acb7), hex(0x9d8189), hex(0xd8e2dc), hex(0xffcad4), hex(0xc9a9b1), hex(0xffd6c4), hex(0xa9bdb2)],
-    neutral: hex(0xefe6e2),
+    bg: hex(0xffffff),
+    chrome: hex(0xf6f7f9),
+    surface: hex(0xffffff),
+    input: hex(0xf0f2f5),
+    text: hex(0x161922),
+    muted: hex(0x667085),
+    header: hex(0x667085),
+    rule: hex(0xeef1f5),
+    separator: hex(0xe1e5ec),
+    header_bg: hex(0xf6f7f9),
+    accent: hex(0x3b6ff5),
+    bar: hex(0x3b6ff5),
+    bar_track: hex(0xe8ecf2),
+    accent_hover: hex(0x2b5ce0),
+    on_accent: hex(0xffffff),
+    hover: hex(0xf3f5f9),
+    selected: hex(0xe7f0ff),
+    error: hex(0xdc2626),
+    badge_bg: hex(0xe8f0fe),
+    badge_fg: hex(0x2b5ce0),
+    tm_bg: hex(0xeef1f5),
+    tm_folder: hex(0xf8f9fb),
+    tm_folder_border: hex(0xdde2ea),
+    swatches: [hex(0x4c7ef3), hex(0x0ea5e9), hex(0x10b981), hex(0xf59e0b), hex(0x8b5cf6), hex(0xec4899), hex(0x94a3b8)],
+    neutral: hex(0xcbd5e1),
 };
 
 const DARK: Palette = Palette {
-    bg: hex(0x221b1e),
-    text: hex(0xffe5d9),
-    muted: hex(0x9d8189),
-    header: hex(0x8a7178),
-    rule: hex(0x2e2529),
-    separator: hex(0x43383c),
-    header_bg: hex(0x2a2226),
-    accent: hex(0xf4acb7),
-    accent_hover: hex(0xffcad4),
-    on_accent: hex(0x3a2a2f),
-    selected: hex(0x4b3a41),
-    error: hex(0xff8a9a),
-    swatches: [hex(0xf4acb7), hex(0x9d8189), hex(0xb4c4ba), hex(0xffcad4), hex(0xc9a9b1), hex(0xf5c9b6), hex(0x7e9488)],
-    neutral: hex(0x3b3035),
+    bg: hex(0x0f1115),
+    chrome: hex(0x14171d),
+    surface: hex(0x191d25),
+    input: hex(0x0b0d11),
+    text: hex(0xe6eaf2),
+    muted: hex(0x848e9f),
+    header: hex(0x848e9f),
+    rule: hex(0x1b2029),
+    separator: hex(0x252a35),
+    header_bg: hex(0x14171d),
+    accent: hex(0x5b8cff),
+    bar: hex(0x5b8cff),
+    bar_track: hex(0x1f2430),
+    accent_hover: hex(0x739dff),
+    on_accent: hex(0xffffff),
+    hover: hex(0x1e232e),
+    selected: hex(0x1b2b44),
+    error: hex(0xf87171),
+    badge_bg: hex(0x162938),
+    badge_fg: hex(0x67d4ff),
+    tm_bg: hex(0x0b0d11),
+    tm_folder: hex(0x151922),
+    tm_folder_border: hex(0x252a35),
+    swatches: [hex(0x5b8cff), hex(0x38bdf8), hex(0x34d399), hex(0xf59e0b), hex(0xa78bfa), hex(0xf472b6), hex(0x64748b)],
+    neutral: hex(0x334155),
 };
 
 pub fn palette(dark: bool) -> &'static Palette {
@@ -70,6 +110,13 @@ pub fn palette(dark: bool) -> &'static Palette {
 pub fn swatch(dark: bool, rank: u16) -> Color32 {
     let p = palette(dark);
     p.swatches.get(rank as usize).copied().unwrap_or(p.neutral)
+}
+
+/// Blends `a` toward `b` by `t` in `[0.0, 1.0]`.
+pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let lerp = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgb(lerp(a.r(), b.r()), lerp(a.g(), b.g()), lerp(a.b(), b.b()))
 }
 
 /// Dark when the registry's `AppsUseLightTheme` is 0; light when it is 1 or missing (as Windows then shows light apps).
@@ -92,24 +139,41 @@ pub fn apply(ctx: &egui::Context) {
 fn visuals(dark: bool) -> Visuals {
     let p = palette(dark);
     let mut v = if dark { Visuals::dark() } else { Visuals::light() };
+    let r = CornerRadius::same(6);
     v.panel_fill = p.bg;
-    v.window_fill = p.bg;
-    v.faint_bg_color = p.bg;
-    v.extreme_bg_color = p.rule;
-    v.selection.bg_fill = p.accent;
-    v.selection.stroke.color = p.on_accent;
+    v.window_fill = p.chrome;
+    v.faint_bg_color = p.chrome;
+    v.extreme_bg_color = p.input;
+    v.selection.bg_fill = p.selected;
+    v.selection.stroke = Stroke::new(1.0, p.accent);
     v.error_fg_color = p.error;
-    v.window_stroke = Stroke::new(1.0, p.rule);
-    v.window_corner_radius = CornerRadius::ZERO;
-    v.menu_corner_radius = CornerRadius::ZERO;
-    for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-        w.corner_radius = CornerRadius::ZERO;
-        w.bg_stroke = Stroke::NONE;
+    v.window_stroke = Stroke::new(1.0, p.separator);
+    v.window_corner_radius = CornerRadius::same(8);
+    v.menu_corner_radius = r;
+    for w in [
+        &mut v.widgets.noninteractive,
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
+        w.corner_radius = r;
         w.fg_stroke.color = p.text;
     }
-    v.widgets.inactive.weak_bg_fill = p.bg;
-    v.widgets.hovered.weak_bg_fill = p.selected;
+    v.widgets.noninteractive.bg_fill = p.bg;
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.separator);
+    v.widgets.inactive.weak_bg_fill = p.surface;
+    v.widgets.inactive.bg_fill = p.surface;
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, p.separator);
+    v.widgets.hovered.weak_bg_fill = p.hover;
+    v.widgets.hovered.bg_fill = p.hover;
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, p.separator);
     v.widgets.active.weak_bg_fill = p.selected;
+    v.widgets.active.bg_fill = p.selected;
+    v.widgets.active.bg_stroke = Stroke::new(1.0, p.accent);
+    v.widgets.open.weak_bg_fill = p.surface;
+    v.widgets.open.bg_fill = p.surface;
+    v.widgets.open.bg_stroke = Stroke::new(1.0, p.accent);
     v
 }
 
@@ -127,9 +191,8 @@ mod tests {
     #[test]
     fn palette_follows_the_theme() {
         assert_ne!(palette(true).bg, palette(false).bg);
-        assert_eq!(palette(true).accent, palette(false).accent, "the accent pink is shared");
-        assert_eq!(palette(false).bg, Color32::from_rgb(0xff, 0xf7, 0xf3));
-        assert_eq!(palette(true).bg, Color32::from_rgb(0x22, 0x1b, 0x1e));
+        assert_eq!(palette(false).bg, Color32::from_rgb(0xff, 0xff, 0xff));
+        assert_eq!(palette(true).bg, Color32::from_rgb(0x0f, 0x11, 0x15));
     }
 
     #[test]
@@ -146,14 +209,20 @@ mod tests {
     }
 
     #[test]
-    fn every_widget_and_window_is_square() {
+    fn widgets_use_crisp_obsidian_rounding() {
         for dark in [false, true] {
             let v = visuals(dark);
-            for w in [v.widgets.noninteractive, v.widgets.inactive, v.widgets.hovered, v.widgets.active, v.widgets.open] {
-                assert_eq!(w.corner_radius, CornerRadius::ZERO);
+            for w in [
+                v.widgets.noninteractive,
+                v.widgets.inactive,
+                v.widgets.hovered,
+                v.widgets.active,
+                v.widgets.open,
+            ] {
+                assert_eq!(w.corner_radius, CornerRadius::same(6));
             }
-            assert_eq!(v.window_corner_radius, CornerRadius::ZERO);
-            assert_eq!(v.menu_corner_radius, CornerRadius::ZERO);
+            assert_eq!(v.window_corner_radius, CornerRadius::same(8));
+            assert_eq!(v.menu_corner_radius, CornerRadius::same(6));
         }
     }
 }

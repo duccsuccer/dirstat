@@ -15,7 +15,7 @@ use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeInformationW};
 use windows::Win32::System::WindowsProgramming::DRIVE_REMOTE;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScanTarget {
     Volume(char),
     Folder(PathBuf),
@@ -57,6 +57,19 @@ impl Drop for ScanHandle {
     fn drop(&mut self) {
         self.cancel();
     }
+}
+
+/// Canonical display name for a scanned folder root, shared by both MFT and Walk so both modes name a target alike:
+/// made absolute (without resolving links or short names), with `\\?\UNC\` turned into `\\`, `\\?\` dropped,
+/// and trailing `\` trimmed.
+pub(crate) fn display_root_name(path: &Path) -> String {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let name = absolute.to_string_lossy();
+    let stripped = match name.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => name.strip_prefix(r"\\?\").unwrap_or(&name).to_string(),
+    };
+    stripped.trim_end_matches('\\').to_string()
 }
 
 /// Picks the MFT scanner for NTFS volumes and folders on a drive letter; everything else is walked.
@@ -192,8 +205,6 @@ fn run(target: &ScanTarget, tx: &Sender<ScanEvent>, repaint: &dyn Fn(), cancel: 
     if cancel.load(Ordering::SeqCst) {
         return;
     }
-    // Neither scanner sees NTFS metadata or folder indexes (nor the walk what it cannot read); a whole volume shows
-    // that space as one item, so its root matches the used space Windows reports.
     if let Some(used) = letter.filter(|_| matches!(target, ScanTarget::Volume(_))).and_then(|l| (scanners.used)(l)) {
         tree.add_unaccounted(used);
     }
@@ -234,7 +245,6 @@ mod tests {
         (tree(), 0)
     }
 
-    /// A walk that waits for cancellation, reports the cancel flag it saw, then returns.
     fn blocking_walk(seen: Sender<bool>) -> Scanners {
         Scanners {
             mft: Box::new(failing_mft),
@@ -277,14 +287,14 @@ mod tests {
         }
     }
 
-    /// Runs `target` with a walk returning one 1000-byte file on a volume whose used space is 5000 bytes.
     fn done_tree(target: ScanTarget) -> Tree {
         let (tx, rx) = channel();
         let scanners = Scanners {
             mft: Box::new(failing_mft),
             walk: Box::new(|_: &Path, _: &AtomicBool, _: &mut dyn FnMut(u64, u64)| {
                 let mut b = TreeBuilder::new("C:");
-                b.add(crate::model::NodeId(0), "f.bin", false, 1000, 1000);
+                let root = b.root();
+                b.add_file(root, "f.bin", 1000, 1000);
                 (b.finish(), 0)
             }),
             fs_name: Box::new(|_| "NTFS".into()),
@@ -301,14 +311,14 @@ mod tests {
     #[test]
     fn volume_scan_root_equals_used_space() {
         let t = done_tree(ScanTarget::Volume('C'));
-        assert_eq!(t.nodes[t.root.0 as usize].size, 5000);
-        assert!(t.nodes[t.root.0 as usize].children.iter().any(|&c| t.is_unaccounted(c)));
+        assert_eq!(t.dir(t.root()).size, 5000);
+        assert!(t.dir(t.root()).children().iter().any(|&c| t.is_unaccounted(c)));
     }
 
     #[test]
     fn folder_scan_has_no_unaccounted_item() {
         let t = done_tree(ScanTarget::Folder(r"C:\data".into()));
-        assert_eq!(t.nodes[t.root.0 as usize].size, 1000);
+        assert_eq!(t.dir(t.root()).size, 1000);
     }
 
     #[test]

@@ -36,3 +36,28 @@ pub fn run() -> eframe::Result {
         }),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    #[test]
+    fn no_utf8_bom_in_rust_sources() {
+        let mut stack = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                    let bytes = std::fs::read(&path).unwrap();
+                    assert!(
+                        !bytes.starts_with(&[0xEF, 0xBB, 0xBF]),
+                        "UTF-8 BOM found in {} (use UTF-8 without BOM)",
+                        path.display()
+                    );
+                }
+            }
+        }
+    }
+}

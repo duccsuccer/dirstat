@@ -225,4 +225,26 @@ mod tests {
             assert_eq!(v.menu_corner_radius, CornerRadius::same(6));
         }
     }
+
+    /// Mechanical enforcement of the doc rule: "All colours live in src/theme.rs; UI files only read them."
+    #[test]
+    fn no_hardcoded_rgb_colors_outside_theme() {
+        let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for entry in std::fs::read_dir(src_dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                continue;
+            }
+            if path.file_name().and_then(|n| n.to_str()) == Some("theme.rs") {
+                continue;
+            }
+            let content = std::fs::read_to_string(&path).unwrap();
+            let prod = content.split("#[cfg(test)]").next().unwrap_or(&content);
+            assert!(
+                !prod.contains("Color32::from_rgb") && !prod.contains("Color32::from_hex"),
+                "{} hardcodes an RGB color outside src/theme.rs",
+                path.display()
+            );
+        }
+    }
 }
